@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentProps, type ComponentType, type Ref } from 'react';
-import { TVFocusGuideView, View, type ViewProps } from 'react-native';
+import { Platform, TVFocusGuideView, View, type ViewProps } from 'react-native';
 import { tvFocus } from '@vela/skin/src/tv-focus';
 
 type Focusable = { requestTVFocus(): void; setDestinations?(destinations: never[]): void };
@@ -50,7 +50,35 @@ export function FocusBoundary({ active, enterWhenReady = false, entered: guided 
   const common = { ...props, collapsable: false, pointerEvents: active ? 'auto' as const : 'none' as const };
   if (mode === 'none') return <View {...common} />;
   if (guidedTV) {
+    if (Platform.OS === 'web') return <WebFocusGuide active={active} enterWhenReady={enterWhenReady} {...common} />;
     return guided ? <NativeFocusGuide ref={guide} autoFocus {...common} focusable={active} /> : <View {...common} />;
   }
   return <NativeFocusGuide ref={guide} {...common} focusable={active ? undefined : false} />;
+}
+
+/** The DOM half of a guided boundary (a webview has no native focus guide): an inactive
+ * route leaves tab order and the nav engine's candidates (`inert`, and aria-hidden for
+ * engines without it), and a route that asked to be entered focuses its first control
+ * once mounted — the DOM answer to `requestTVFocus`. */
+function WebFocusGuide({ active, enterWhenReady, ...props }: ViewProps & { active: boolean; enterWhenReady?: boolean }) {
+  const node = useRef<HTMLElement | null>(null);
+  const entered = useRef(false);
+  useEffect(() => {
+    const el = node.current;
+    if (!el) return;
+    if (active) el.removeAttribute('inert'); else el.setAttribute('inert', '');
+  }, [active]);
+  useEffect(() => {
+    // Once, as the native guide's requestTVFocus: Back must restore the opener,
+    // not restart a returned-to route at its first control.
+    if (!active || !enterWhenReady || entered.current) return;
+    const frame = requestAnimationFrame(() => {
+      entered.current = true;
+      const target = node.current?.querySelector<HTMLElement>(
+        'button,[role="button"],[role="link"],a[href],input,select,textarea,[tabindex="0"],[data-tv-focusable]');
+      target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, enterWhenReady]);
+  return <View ref={node as never} accessibilityElementsHidden={!active} {...props} />;
 }

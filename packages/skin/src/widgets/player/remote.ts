@@ -18,10 +18,13 @@ function useAndroidRemote(handler: (event: RemoteEvent) => void) {
   }, []);
 }
 
-/** Android activity capture survives native focus consumption; tvOS uses its navigation emitter. */
+/** Android activity capture survives native focus consumption; tvOS uses its navigation emitter.
+ * Web-guided hosts have no system remote channel — remote keys arrive as DOM key events. */
+const useSystemRemote = typeof useTVEventHandler === 'function' ? useTVEventHandler : none;
+
 export function useRemote(handler: (event: RemoteEvent) => void) {
   const source = remoteEventSource();
-  const useHostRemote = source === 'android' ? useAndroidRemote : source === 'system' ? useTVEventHandler : none;
+  const useHostRemote = source === 'android' ? useAndroidRemote : source === 'system' ? useSystemRemote : none;
   useHostRemote(handler);
 }
 

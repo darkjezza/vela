@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- Vela VIDAA self-installer.
+     Open this page in the TV's web browser once. The odin engine exposes
+     HiUtils_createRequest, which lets a page merge an entry into
+     websdk/Appinfo.json — that registry is what puts tiles in the app row.
+     The page writes one entry ("Vela" -> TARGET_URL), preserving every
+     existing entry, then reads the registry back to confirm. -->
+<html><head><meta charset="utf-8"><title>Install Vela</title>
+<style>
+  body { background:#0b0d10; color:#f5f5f7; font:22px/1.6 monospace; padding:60px; }
+  #ok { color:#7ee2a8; } #err { color:#ff8f8f; }
+</style></head>
+<body><pre id="out">Vela installer…</pre><script>
+(function () {
+  "use strict";
+  var TARGET_URL = "https://vela-dev.spiritnetworks.org/vela?tv=1";
+  var APP_ENTRY_ID = "vela-dev";
+  var APP_NAME = "Vela";
+  var out = document.getElementById("out");
+  function line(t) { out.textContent += "\n" + t; }
+  var icon = location.origin + "/vela/vela-icon.png";
+
+  if (typeof HiUtils_createRequest !== "function") {
+    line("<err>no HiUtils bridge — open this page on the VIDAA TV itself</err>");
+    document.getElementById("out").id = "err";
+    return;
+  }
+  try {
+    var read = function () {
+      return HiUtils_createRequest("fileRead", { path: "websdk/Appinfo.json", mode: 6 });
+    };
+    var cur = read(), list = { AppInfo: [] };
+    if (cur && cur.ret) {
+      var raw = cur.msg;
+      list = (typeof raw === "string") ? JSON.parse(raw) : raw;
+      if (!list.AppInfo) list.AppInfo = [];
+    } else {
+      line("registry unreadable — starting a fresh one");
+    }
+    var kept = list.AppInfo.filter(function (e) { return e && e.Id !== APP_ENTRY_ID; });
+    kept.push({
+      Id: APP_ENTRY_ID, AppName: APP_NAME, Title: APP_NAME,
+      URL: TARGET_URL, StartCommand: TARGET_URL,
+      IconURL: icon, Icon_96: icon, Image: icon, Thumb: icon,
+      Type: "Browser", InstallTime: new Date().toISOString().slice(0, 10),
+      RunTimes: 0, StoreType: "custom", PreInstall: false
+    });
+    var res = HiUtils_createRequest("fileWrite", {
+      path: "websdk/Appinfo.json", mode: 6,
+      writedata: JSON.stringify({ AppInfo: kept })
+    });
+    line("fileWrite ret=" + !!(res && res.ret));
+    var back = read(), okUrl = "";
+    if (back && back.ret) {
+      var l2 = (typeof back.msg === "string") ? JSON.parse(back.msg) : back.msg;
+      l2.AppInfo.forEach(function (e) { if (e.Id === APP_ENTRY_ID) okUrl = e.URL; });
+    }
+    if (okUrl === TARGET_URL) {
+      document.getElementById("out").id = "ok";
+      line("DONE — 'Vela' is in the app list. Restart the TV if the tile is not visible yet.");
+    } else {
+      document.getElementById("out").id = "err";
+      line("write did not stick (read " + okUrl + ")");
+    }
+  } catch (e) {
+    document.getElementById("out").id = "err";
+    line("error: " + e);
+  }
+})();
+</script></body></html>

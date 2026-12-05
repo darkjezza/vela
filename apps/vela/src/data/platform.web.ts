@@ -11,7 +11,13 @@ import { secrets } from './secrets';
 import { webDownloads } from './downloads-web';
 
 export const rootBackLeavesApp = false;
-setTvHostFacts({ tvFocus: 'none', tvKeyboard: false });
+// The TV focus engine (public/tv-nav.js, loaded before the bundle) declares a web TV
+// host when its detection matches: the skin's guided-TV machinery then runs as on the
+// native TV apps (focus looks, focus memory, Escape scopes, route focus boundaries).
+setTvHostFacts({
+  tvFocus: (globalThis as { __velaTvNav?: unknown }).__velaTvNav === true ? 'guided' : 'none',
+  tvKeyboard: false,
+});
 
 let handoff: { code?: string; consoleUrl?: string } | undefined;
 function webHandoff(desktop: boolean): NonNullable<typeof handoff> {
